@@ -1,0 +1,607 @@
+---
+title: "Day 1 Research Log: Comparative Genome Mining of Soil-Derived Streptomyces"
+author: "Research project log"
+date: "30 December 2026"
+output:
+  pdf_document:
+    toc: true
+    toc_depth: '3'
+  html_document:
+    toc: true
+    toc_depth: 3
+    number_sections: true
+    theme: readable
+subtitle: Genome selection, quality checks, antiSMASH analysis and preliminary BGC
+  classification
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo = TRUE,
+  message = FALSE,
+  warning = FALSE,
+  comment = "#>"
+)
+```
+
+# Project overview
+
+**Project title:** Comparative Genome Mining of Soil-Derived *Streptomyces* for Underexplored Antibiotic Biosynthetic Gene Clusters
+
+**Study period:** 30 December 2026 – 1 January 2027  
+**Day documented:** Day 1 — 30 December 2026  
+**Analysis type:** Exploratory, computational comparative genome mining  
+**Primary software:** NCBI Datasets CLI and antiSMASH 8.0.4
+
+## Research question
+
+Do the selected soil-derived *Streptomyces* strains differ in their predicted biosynthetic gene cluster (BGC) repertoires, and does any strain contain a predicted BGC that may be underexplored relative to characterized clusters in MIBiG?
+
+## Working hypothesis
+
+Soil-derived *Streptomyces* strains differ in their BGC repertoires, and at least one strain may contain a predicted BGC with no close match to characterized natural-product clusters in the MIBiG database.
+
+## Null hypothesis
+
+The selected soil-derived *Streptomyces* strains do not show meaningful differences in their predicted BGC repertoires, and none contains a BGC without a close match to characterized natural-product clusters under the comparison criteria used.
+
+## Day 1 objectives
+
+1. Establish the project directory and research protocol.
+2. Select five soil-derived *Streptomyces* genomes with RefSeq assemblies.
+3. Download genome sequences, GFF3 annotations, GenBank files and protein FASTA files.
+4. verify genome sizes, replicons and annotation counts.
+5. Install and validate antiSMASH and its required databases.
+6. Run antiSMASH consistently across all five genomes.
+7. Count predicted BGC regions and summarize region-level product classifications.
+8. Screen antiSMASH region files for plasmid-associated BGC predictions.
+9. Save metadata, statistics and a reproducible analysis log.
+
+# Project structure and working environment
+
+The project was maintained in WSL Ubuntu under the Linux user `bioinfo`.
+
+```{bash project-structure, eval=FALSE}
+cd ~/research_projects/soil_streptomyces_bgc
+pwd
+ls -lh
+```
+
+The project structure:
+
+```text
+soil_streptomyces_bgc/
+├── data/
+│   ├── raw/
+│   ├── reference/
+│   └── metadata/
+├── results/
+│   ├── genome_qc/
+│   ├── antismash/
+│   └── statistics/
+├── figures/
+├── scripts/
+└── docs/
+```
+
+The research protocol was saved as:
+
+```text
+docs/research_protocol.md
+```
+
+The Day 1 analysis log was saved as:
+
+```text
+docs/day1_analysis_log.md
+```
+
+# Genome dataset
+
+## Selected genomes
+
+Five soil-derived *Streptomyces* genomes were selected. The selection was restricted to assemblies with a documented soil source and complete-genome status in the NCBI assembly record.
+
+| Strain | RefSeq accession | BioProject | BioSample | Reported soil source |
+|:--|:--|:--|:--|:--|
+| Sge12 | GCF_002080455.1 | PRJNA380743 | SAMN06647473 | Forest soil of Shengnongjia |
+| S8 | GCF_002094995.1 | PRJNA318942 | SAMN04870419 | Soil |
+| S465 | GCF_026898115.1 | PRJNA881791 | SAMN30915918 | Soil |
+| Qhu-G9 | GCF_027107535.1 | PRJNA911029 | SAMN32157179 | Gobi habitat soil |
+| Qhu_M48 | GCF_051305195.1 | PRJNA1272036 | SAMN48892125 | Alpine meadow soil |
+
+## Download command
+
+The five assemblies were downloaded using the NCBI Datasets command-line tool. Genome FASTA, GFF3, GenBank and protein FASTA files were requested.
+
+```{bash download-genomes, eval=FALSE}
+datasets download genome accession \
+GCF_027107535.1 \
+GCF_051305195.1 \
+GCF_026898115.1 \
+GCF_002094995.1 \
+GCF_002080455.1 \
+--include genome,gff3,gbff,protein \
+--filename data/raw/streptomyces_genomes.zip
+```
+
+The downloaded archive was approximately 51 MB.
+
+The archive was extracted under `data/raw/`:
+
+```{bash extract-genomes, eval=FALSE}
+unzip data/raw/streptomyces_genomes.zip -d data/raw
+```
+
+Each assembly directory contained genome sequence, GFF annotation, GenBank annotation and protein FASTA files.
+
+## Genome metadata table
+
+The following metadata file was created:
+
+`data/metadata/genome_metadata.csv`
+
+```{r genome-metadata}
+genome_metadata <- data.frame(
+  Strain = c("Sge12", "S8", "S465", "Qhu-G9", "Qhu_M48"),
+  Accession = c(
+    "GCF_002080455.1", "GCF_002094995.1", "GCF_026898115.1",
+    "GCF_027107535.1", "GCF_051305195.1"
+  ),
+  BioProject = c("PRJNA380743", "PRJNA318942", "PRJNA881791",
+                 "PRJNA911029", "PRJNA1272036"),
+  BioSample = c("SAMN06647473", "SAMN04870419", "SAMN30915918",
+                "SAMN32157179", "SAMN48892125"),
+  Isolation_Source = c(
+    "Forest soil of Shengnongjia", "Soil", "Soil",
+    "Gobi habitat soil", "Alpine meadow soil"
+  ),
+  Genome_Size_bp = c(8110698, 7601864, 9662200, 9899183, 8281248)
+)
+knitr::kable(genome_metadata, caption = "Selected genome metadata")
+```
+
+## Replicon accessions and genome sizes
+
+Each genome contained two sequence records: a chromosome and a plasmid. The following replicon accessions were checked against the downloaded FASTA files.
+
+| Strain | Chromosome accession | Plasmid accession | Genome size (bp) |
+|:--|:--|:--|--:|
+| Sge12 | NZ_CP020555.1 | NZ_CP020556.1 | 8,110,698 |
+| S8 | NZ_CP015362.1 | NZ_CP015446.1 | 7,601,864 |
+| S465 | NZ_CP114036.1 | NZ_CP114037.1 | 9,662,200 |
+| Qhu-G9 | NZ_CP114283.1 | NZ_CP114282.1 | 9,899,183 |
+| Qhu_M48 | NZ_CP195432.1 | NZ_CP195433.1 | 8,281,248 |
+
+The total sequence lengths calculated from the downloaded FASTA records matched the reported assembly sizes. Both chromosome and plasmid sequences were retained for antiSMASH analysis.
+
+## Genome size and annotation checks
+
+Genome sequence lengths were checked from the FASTA files. CDS features were counted from the GFF files.
+
+Example commands:
+
+```{bash genome-checks, eval=FALSE}
+# Example: inspect the downloaded assembly directory
+ls -lh data/raw/ncbi_dataset/data/GCF_002080455.1/
+
+# Count CDS features in the Sge12 GFF file
+grep -c $'\tCDS\t' \
+data/raw/ncbi_dataset/data/GCF_002080455.1/genomic.gff
+
+# Inspect FASTA record headers
+grep '^>' \
+data/raw/ncbi_dataset/data/GCF_002080455.1/GCF_002080455.1_ASM208045v1_genomic.fna
+```
+
+The CDS counts and protein FASTA record counts were recorded separately. They were not assumed to be identical; differences were retained for documentation rather than automatically attributed to pseudogenes.
+
+| Strain | Genome size (bp) | GFF CDS count | Protein FASTA records | Difference |
+|:--|--:|--:|--:|--:|
+| Sge12 | 8,110,698 | 7,228 | 7,112 | 116 |
+| S8 | 7,601,864 | 6,479 | 6,330 | 149 |
+| S465 | 9,662,200 | 7,944 | 7,696 | 248 |
+| Qhu-G9 | 9,899,183 | 8,753 | 8,407 | 346 |
+| Qhu_M48 | 8,281,248 | 7,365 | 7,044 | 321 |
+
+The QC summary was saved as:
+
+`data/metadata/genome_qc_summary.csv`
+
+```{r genome-qc}
+genome_qc <- data.frame(
+  Strain = c("Sge12", "S8", "S465", "Qhu-G9", "Qhu_M48"),
+  Accession = c(
+    "GCF_002080455.1", "GCF_002094995.1", "GCF_026898115.1",
+    "GCF_027107535.1", "GCF_051305195.1"
+  ),
+  Genome_Size_bp = c(8110698, 7601864, 9662200, 9899183, 8281248),
+  GFF_CDS_Count = c(7228, 6479, 7944, 8753, 7365),
+  Protein_Records = c(7112, 6330, 7696, 8407, 7044),
+  CDS_Protein_Difference = c(116, 149, 248, 346, 321),
+  Chromosome_and_Plasmid = rep("Verified", 5),
+  Protein_FASTA_Status = rep("Present", 5)
+)
+knitr::kable(genome_qc, caption = "Genome quality-control summary")
+```
+
+# antiSMASH installation and configuration
+
+## Software and environment
+
+antiSMASH version 8.0.4 was installed in the Conda environment named `antismash`.
+
+The Pfam 35.0 HMM database download initially encountered a connection problem over HTTPS from the WSL environment. The database was retrieved over HTTP from the EBI FTP server instead. The downloaded archive was approximately 279.4 MB and its SHA-256 checksum was verified against the expected checksum.
+
+## Database download and validation commands
+
+```{bash antismash-database, eval=FALSE}
+# Download Pfam-A HMM database archive
+curl -L --fail --retry 5 --retry-delay 5 -C - \
+--output /home/bioinfo/miniforge3/envs/antismash/lib/python3.12/site-packages/antismash/databases/pfam/35.0/Pfam-A.hmm.gz \
+http://ftp.ebi.ac.uk/pub/databases/Pfam/releases/Pfam35.0/Pfam-A.hmm.gz
+
+# Download/configure antiSMASH databases
+download-antismash-databases
+
+# Check antiSMASH prerequisites
+antismash --check-prereqs
+```
+
+**Prerequisite check result:** `All prerequisites satisfied`.
+
+The Pfam archive SHA-256 checksum recorded after download:
+
+```text
+48ec2d1123c84046b00279eae1fb3d5be1b578e6221453f329d16954c89d0d35
+```
+
+## Gene-finding configuration
+
+The first antiSMASH attempt without an explicit gene-finding tool stopped because the nucleotide FASTA records did not contain gene annotations and no gene-finding tool had been specified.
+
+The analysis was rerun with Prodigal:
+
+```text
+--taxon bacteria
+--genefinding-tool prodigal
+--cpus 2
+```
+
+All five genomes were subsequently processed using the same settings.
+
+# antiSMASH genome analyses
+
+The five genome FASTA files were analysed separately. Both chromosome and plasmid sequences were included in each FASTA input.
+
+```{bash antismash-sge12, eval=FALSE}
+antismash data/raw/ncbi_dataset/data/GCF_002080455.1/GCF_002080455.1_ASM208045v1_genomic.fna \
+--output-dir results/antismash/Sge12 \
+--taxon bacteria \
+--genefinding-tool prodigal \
+--cpus 2
+```
+
+```{bash antismash-s8, eval=FALSE}
+antismash data/raw/ncbi_dataset/data/GCF_002094995.1/*_genomic.fna \
+--output-dir results/antismash/S8 \
+--taxon bacteria \
+--genefinding-tool prodigal \
+--cpus 2
+```
+
+```{bash antismash-s465, eval=FALSE}
+antismash data/raw/ncbi_dataset/data/GCF_026898115.1/*_genomic.fna \
+--output-dir results/antismash/S465 \
+--taxon bacteria \
+--genefinding-tool prodigal \
+--cpus 2
+```
+
+```{bash antismash-qhu-g9, eval=FALSE}
+antismash data/raw/ncbi_dataset/data/GCF_027107535.1/*_genomic.fna \
+--output-dir results/antismash/Qhu-G9 \
+--taxon bacteria \
+--genefinding-tool prodigal \
+--cpus 2
+```
+
+```{bash antismash-qhu-m48, eval=FALSE}
+antismash data/raw/ncbi_dataset/data/GCF_051305195.1/*_genomic.fna \
+--output-dir results/antismash/Qhu_M48 \
+--taxon bacteria \
+--genefinding-tool prodigal \
+--cpus 2
+```
+
+All five analyses completed and returned to the shell without an antiSMASH error. Output directories contained antiSMASH result files, including GenBank region files, JSON output, HTML report files and archive files.
+
+# Predicted BGC region counts
+
+The number of region GenBank files was counted for each strain. The summary was saved as:
+
+`results/statistics/antismash_summary.csv`
+
+```{bash count-regions, eval=FALSE}
+ls results/antismash/Sge12/*.region*.gbk | wc -l
+ls results/antismash/S8/*.region*.gbk | wc -l
+ls results/antismash/S465/*.region*.gbk | wc -l
+ls results/antismash/Qhu-G9/*.region*.gbk | wc -l
+ls results/antismash/Qhu_M48/*.region*.gbk | wc -l
+```
+
+| Strain | Predicted BGC regions |
+|:--|--:|
+| Sge12 | 41 |
+| S8 | 36 |
+| S465 | 47 |
+| Qhu-G9 | 36 |
+| Qhu_M48 | 33 |
+| **Total** | **193** |
+
+```{r bgc-region-summary}
+bgc_summary <- data.frame(
+  Strain = c("Sge12", "S8", "S465", "Qhu-G9", "Qhu_M48"),
+  BGC_Regions = c(41, 36, 47, 36, 33)
+)
+knitr::kable(bgc_summary, caption = "antiSMASH predicted BGC region counts")
+barplot(
+  height = bgc_summary$BGC_Regions,
+  names.arg = bgc_summary$Strain,
+  las = 2,
+  ylab = "Number of predicted BGC regions",
+  main = "Predicted BGC regions per Streptomyces genome"
+)
+```
+
+# Region-level BGC product classification
+
+## Extraction approach
+
+The first `/product=` annotation in each region GenBank file was used as the region-level product classification. This avoids counting repeated product annotations from candidate-cluster and protocluster features within the same region.
+
+The command used for each strain followed this pattern:
+
+```{bash classification-command, eval=FALSE}
+grep -h -m 1 '/product=' results/antismash/Sge12/*.region*.gbk | sort | uniq -c
+```
+
+The individual outputs were saved in `results/statistics/`:
+
+- `Sge12_BGC_classes.txt`
+- `S8_BGC_classes.txt`
+- `S465_BGC_classes.txt`
+- `Qhu-G9_BGC_classes.txt`
+- `Qhu_M48_BGC_classes.txt`
+
+## Classification results
+
+### Sge12 — 41 regions
+
+```text
+1 CDPS
+1 NAPAA
+3 NI-siderophore
+3 NRPS
+4 NRPS-like
+2 RiPP-like
+5 T1PKS
+1 T2PKS
+1 T3PKS
+1 arylpolyene
+1 azole-containing-RiPP
+3 butyrolactone
+2 ectoine
+1 hglE-KS
+1 hydrogen-cyanide
+1 lanthipeptide-class-iv
+1 melanin
+7 terpene
+2 terpene-precursor
+```
+
+### S8 — 36 regions
+
+```text
+2 NI-siderophore
+1 NRP-metallophore
+4 NRPS
+1 NRPS-like
+2 RRE-containing
+3 RiPP-like
+1 T1PKS
+1 T2PKS
+2 T3PKS
+1 arylpolyene
+1 betalactone
+2 butyrolactone
+2 ectoine
+1 hydrogen-cyanide
+2 lanthipeptide-class-iii
+1 lassopeptide
+6 terpene
+2 terpene-precursor
+1 transAT-PKS
+```
+
+### S465 — 47 regions
+
+```text
+1 HR-T2PKS
+3 NI-siderophore
+3 NRPS
+4 NRPS-like
+4 RiPP-like
+9 T1PKS
+1 T2PKS
+1 T3PKS
+1 azole-containing-RiPP
+3 betalactone
+2 butyrolactone
+1 crocagin
+2 ectoine
+1 hserlactone
+1 lassopeptide
+1 oligosaccharide
+7 terpene
+2 terpene-precursor
+```
+
+### Qhu-G9 — 36 regions
+
+```text
+1 HR-T2PKS
+2 NAPAA
+4 NI-siderophore
+1 NRP-metallophore
+1 NRPS
+3 NRPS-like
+1 RiPP-like
+3 T1PKS
+3 T3PKS
+1 azole-containing-RiPP
+1 ectoine
+1 hydrogen-cyanide
+1 lanthipeptide-class-i
+1 lanthipeptide-class-iii
+2 melanin
+1 other
+1 phosphoglycolipid
+5 terpene
+3 terpene-precursor
+```
+
+### Qhu_M48 — 33 regions
+
+```text
+1 NAPAA
+2 NI-siderophore
+1 NRP-metallophore
+2 NRPS
+2 RiPP-like
+1 T1PKS
+2 T2PKS
+1 T3PKS
+1 azole-containing-RiPP
+2 ectoine
+1 hydrogen-cyanide
+1 lanthipeptide-class-iii
+1 lassopeptide
+1 linaridin
+2 melanin
+1 other
+9 terpene
+2 terpene-precursor
+```
+
+The counts for each strain sum to the corresponding antiSMASH region total. These are antiSMASH product-type predictions, not confirmed chemical identities.
+
+# Plasmid-associated BGC screening
+
+## Screening method
+
+The region GenBank filenames were checked against the accession of each plasmid replicon. For example:
+
+```{bash plasmid-screening-example, eval=FALSE}
+ls results/antismash/Qhu-G9/*.region*.gbk | grep 'NZ_CP114282.1'
+```
+
+Two plasmid-associated region files were found for Qhu-G9:
+
+```text
+NZ_CP114282.1.region001.gbk
+NZ_CP114282.1.region002.gbk
+```
+
+Two plasmid-associated region files were also found for Qhu_M48:
+
+```text
+NZ_CP195433.1.region001.gbk
+NZ_CP195433.1.region002.gbk
+```
+
+No plasmid-associated region filenames were found for Sge12, S8 or S465.
+
+## Plasmid screening summary
+
+The results were saved as `results/statistics/plasmid_bgc_summary.csv`.
+
+```{r plasmid-summary}
+plasmid_summary <- data.frame(
+  Strain = c("Sge12", "S8", "S465", "Qhu-G9", "Qhu_M48"),
+  Plasmid_Accession = c(
+    "NZ_CP020556.1", "NZ_CP015446.1", "NZ_CP114037.1",
+    "NZ_CP114282.1", "NZ_CP195433.1"
+  ),
+  Plasmid_BGC_Regions = c(0, 0, 0, 2, 2)
+)
+knitr::kable(plasmid_summary, caption = "Predicted plasmid-associated BGC regions")
+sum(plasmid_summary$Plasmid_BGC_Regions)
+```
+
+The verified plasmid-associated total was **4 regions**.
+
+Subtracting these four plasmid-associated regions from the 193 total gives 189 chromosome-associated regions, provided each region file maps to one of the two replicons and no other replicon type is present. The filename-based screen directly established the four plasmid-associated regions; the chromosome remainder is a derived count.
+
+# Day 1 results and interpretation
+
+## Main findings
+
+1. Five soil-derived *Streptomyces* genome assemblies were downloaded and checked.
+2. The downloaded assemblies contained chromosome and plasmid sequence records.
+3. antiSMASH 8.0.4 analysis predicted 193 BGC regions across the five genomes.
+4. S465 had the highest predicted region count (47), while Qhu_M48 had the lowest (33).
+5. Region-level product classifications differed among the five genomes.
+6. Four predicted BGC regions were associated with plasmids: two in Qhu-G9 and two in Qhu_M48.
+7. The individual classification counts summed to each strain's total predicted region count.
+
+## Interpretation limits
+
+- A predicted BGC is evidence of biosynthetic potential, not proof that the cluster is expressed.
+- A product-class prediction does not establish the final chemical structure of a metabolite.
+- antiSMASH prediction alone does not demonstrate antibiotic activity.
+- A cluster with limited similarity to MIBiG entries should be described as potentially underexplored, not automatically as a novel compound or new antibiotic.
+- Five genomes constitute an exploratory pilot dataset. The results should not be generalized to all soil-derived *Streptomyces*.
+- CDS feature counts and protein FASTA record counts differ. These differences have been recorded but their causes have not yet been individually investigated.
+
+# Files generated or updated on Day 1
+
+| File or directory | Purpose |
+|:--|:--|
+| `docs/research_protocol.md` | Research question, hypotheses, scope and methods |
+| `docs/day1_analysis_log.md` | Day 1 methods and progress record |
+| `data/raw/streptomyces_genomes.zip` | Downloaded genome archive |
+| `data/metadata/genome_metadata.csv` | Genome metadata |
+| `data/metadata/genome_qc_summary.csv` | Genome QC summary |
+| `results/antismash/` | antiSMASH output for five genomes |
+| `results/statistics/antismash_summary.csv` | BGC region totals |
+| `results/statistics/*_BGC_classes.txt` | Per-strain product classifications |
+| `results/statistics/plasmid_bgc_summary.csv` | Plasmid-associated BGC counts |
+
+# Day 1 completion checklist
+
+- [x] Project structure and research protocol established.
+- [x] Five soil-derived *Streptomyces* genomes selected.
+- [x] Genome datasets downloaded and extracted.
+- [x] Genome sizes and replicons checked.
+- [x] GFF CDS and protein FASTA record counts documented.
+- [x] Metadata and genome QC tables created.
+- [x] antiSMASH 8.0.4 installed.
+- [x] Pfam database retrieved and checksum verified.
+- [x] antiSMASH prerequisites passed.
+- [x] All five genomes analysed using Prodigal gene finding.
+- [x] 193 BGC regions counted.
+- [x] Region-level product classifications extracted and saved.
+- [x] Plasmid-associated region screening completed.
+- [x] Day 1 analysis log created.
+
+**Day 1 status: Core computational analysis completed.**
+
+# Planned Day 2 work
+
+1. Obtain and prepare the MIBiG reference dataset.
+2. Compare predicted antiSMASH clusters with characterized MIBiG BGCs using an appropriate similarity workflow.
+3. Record cluster similarity evidence and matching reference entries.
+4. Identify potentially underexplored clusters for cautious follow-up prioritisation.
+
+The MIBiG comparison and candidate prioritisation belong to Day 2 and are not represented as completed in this Day 1 report.

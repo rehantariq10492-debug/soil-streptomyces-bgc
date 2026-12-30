@@ -1,0 +1,6 @@
+Strain,Accession,Genome_Size_bp,GFF_CDS_Count,Protein_Records,CDS_Protein_Difference,Chromosome_and_Plasmid,Protein_FASTA_Status
+Sge12,GCF_002080455.1,8110698,7228,7112,116,Verified,Present
+S8,GCF_002094995.1,7601864,6479,6330,149,Verified,Present
+S465,GCF_026898115.1,9662200,7944,7696,248,Verified,Present
+Qhu-G9,GCF_027107535.1,9899183,8753,8407,346,Verified,Present
+Qhu_M48,GCF_051305195.1,8281248,7365,7044,321,Verified,Present
