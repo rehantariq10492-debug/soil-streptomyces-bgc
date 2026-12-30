@@ -55,9 +55,6 @@ Genome selection will consider:
 - Assembly quality and completeness.
 - Absence of duplicate isolate assemblies.
 
-The exact inclusion criteria and selected genome accessions will
-be documented before BGC analysis.
-
 ## 6. Computational Methods
 1. Genome retrieval and metadata collection from NCBI.
 2. Genome assembly quality assessment.
@@ -99,4 +96,4 @@ Three-day exploratory computational research project:
 
 ## 11. Reproducibility
 Genome accessions, software versions, database versions,
-analysis parameters and relevant scripts will be recorded.
+analysis parameters and relevant scripts are recorded.
